@@ -1,0 +1,50 @@
+name: Build MI350X QKV artifact
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Static package preflight
+        run: python scripts/prebuild_check.py --package flashrt-qkv-cache-rope
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@v31
+
+      - name: Build exact ROCm 7.2 artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd flashrt-qkv-cache-rope
+          variant=torch211-cxx11-rocm72-x86_64-linux
+          builder_ref=$(python3 ../scripts/resolve_kernel_builder_ref.py \
+            --package . --variant "$variant")
+          nix run "$builder_ref" -- check-config .
+          nix run "$builder_ref" -- list-variants . | grep -Fx "$variant"
+          nix run "$builder_ref" -- build . \
+            --variant "$variant" \
+            --max-jobs 1 \
+            --cores 4 \
+            -L
+          test -L result -o -d result
+          mkdir -p artifact
+          cp -aL result/. artifact/
+          test -f artifact/metadata.json
+          find artifact -type f -print0 | sort -z | xargs -0 sha256sum \
+            > artifact/SHA256SUMS
+
+      - name: Upload formal builder output
+        uses: actions/upload-artifact@v4
+        with:
+          name: flashrt-qkv-cache-rope-torch211-rocm72-gfx950
+          path: flashrt-qkv-cache-rope/artifact
+          if-no-files-found: error
+          retention-days: 30
