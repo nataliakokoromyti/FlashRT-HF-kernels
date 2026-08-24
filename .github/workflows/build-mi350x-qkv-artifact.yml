@@ -2,6 +2,11 @@ name: Build MI350X QKV artifact
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - codex/mi350x-rocm-qkv-artifact
+    paths:
+      - .github/workflows/build-mi350x-qkv-artifact.yml
 
 permissions:
   contents: read
